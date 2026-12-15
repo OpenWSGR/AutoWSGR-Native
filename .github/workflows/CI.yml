@@ -48,6 +48,11 @@ jobs:
           args: --release --out dist
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
+      - uses: astral-sh/setup-uv@v10.3.3
+        if: matrix.platform.target == 'x86_64'
+      - name: Test installed wheel without OpenCV
+        if: matrix.platform.target == 'x86_64'
+        run: uv run --no-project --isolated --python 3.12 --with dist/*.whl python tests/wheel_smoke.py
       - name: Build free-threaded wheels
         uses: PyO3/maturin-action@v1
         with:
