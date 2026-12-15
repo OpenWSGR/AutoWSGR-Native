@@ -11,4 +11,3 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }
 numpy = "0.30"
 autowsgr_native = { path = ".." }
-vessel_type = { path = "../vessel_type", features = ["pyo3"] }

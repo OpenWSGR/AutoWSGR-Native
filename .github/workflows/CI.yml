@@ -49,23 +49,28 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenWSGR/AutoWSGR
-          ref: 111ee81ac02265afaede297da88b0d460f324f8f
+          ref: 4953f4535094fd912f991b786e08ee45548c95a8
           path: consumer
           persist-credentials: false
       - name: Test the candidate wheel against AutoWSGR
         if: matrix.runner == 'ubuntu-latest'
         working-directory: consumer
         run: |
-          uv sync --frozen --extra dev --no-install-package autowsgr-native --no-install-package opencv-python
+          uv sync --frozen --extra dev --no-install-package autowsgr-native
           uv pip install --python .venv/bin/python --no-deps --reinstall ../dist/*.whl
-          uv run --no-sync python -m pytest -q --no-cov tests/unit/contracts tests/unit/server/test_fleet_schemas.py tests/unit/combat/test_rules.py tests/unit/combat/node_fusion tests/unit/ops/decisive/test_metadata.py
+          uv run --no-sync python -m pytest -q --no-cov \
+            tests/unit/contracts tests/unit/server/test_fleet_schemas.py \
+            tests/unit/combat/test_rules.py tests/unit/combat/node_fusion \
+            tests/unit/ops/decisive/test_metadata.py tests/unit/tools/test_check_vessel_types.py \
+            tests/unit/vision/test_native_runtime.py tests/unit/vision/test_enemy_glyphs.py \
+            tests/unit/vision/test_ship_card_recognizer.py
 
   sdist:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Test recognition and vessel types
-        run: cargo test --locked --all-targets -p autowsgr_native -p vessel_type
+      - name: Test recognition kernels
+        run: cargo test --locked --all-targets -p autowsgr_native
       - uses: PyO3/maturin-action@v1
         with:
           command: sdist

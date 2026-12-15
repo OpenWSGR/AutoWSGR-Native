@@ -1,14 +1,8 @@
-#![allow(unused_imports)]
-extern crate image;
 use ::image::{DynamicImage, ImageReader};
 
 use super::WrappedPixels;
 use super::image::BGRImage;
 use super::locator::*;
-use super::recognize_enemy;
-use super::recognize_enemy::character_image::CharacterImage;
-use super::recognize_enemy::templates;
-use super::recognize_enemy::*;
 use super::recognize_map::*;
 struct ImageWrapper {
     width: usize,
@@ -48,77 +42,15 @@ fn to_bgr_image(image: &ImageWrapper) -> BGRImage<'_> {
 }
 #[test]
 fn test_locator() {
-    for i in 1..=2 {
+    for (i, expected) in [(1, [1, 26]), (2, [1, 25]), (3, [346, 374])] {
         let image = ImageReader::open(format!("tests/locator/{i}.png"))
             .unwrap()
             .decode()
             .unwrap();
         let image = bgr_wrapper(&image);
         let image = to_bgr_image(&image);
-        let result = locate(&image);
-        println!("{result:?}");
+        assert_eq!(locate(&image), [expected], "locator fixture {i}");
     }
-}
-
-fn gray_wrapper(image: &DynamicImage) -> ImageWrapper {
-    let width = image.width() as usize;
-    let height = image.height() as usize;
-    let pixels = image.to_luma8().into_raw();
-    ImageWrapper {
-        width,
-        height,
-        channels: 1,
-        pixels,
-    }
-}
-fn to_character_image(image: &ImageWrapper) -> CharacterImage {
-    CharacterImage::from_wrapped_pixels(WrappedPixels {
-        width: image.width,
-        height: image.height,
-        channels: image.channels,
-        pixels: &image.pixels,
-    })
-}
-
-#[test]
-fn test_recognize_enemy() {
-    let mut images = Vec::new();
-    let mut names = Vec::new();
-    walkdir::WalkDir::new("tests/recognize_enemy")
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
-        .for_each(|e| {
-            let image = ImageReader::open(e.path()).unwrap().decode().unwrap();
-            let image = gray_wrapper(&image);
-            let image = to_character_image(&image);
-            images.push(image);
-            names.push(e.file_name().to_string_lossy().to_string());
-        });
-    println!(
-        "Loaded {} templates",
-        recognize_enemy::templates::TEMPLATES.len()
-    );
-    for (i, template) in recognize_enemy::templates::TEMPLATES.iter().enumerate() {
-        println!("Template {i}: {}", template.ship_type.as_chinese());
-    }
-    let result = recognize_enemy::recognize_enemy(&images);
-
-    //match result with names
-    for (r, n) in result.iter().zip(names.iter()) {
-        println!("{} {} - {n}", r.as_chinese(), r.as_english());
-    }
-}
-
-#[test]
-fn enemy_templates_preserve_protocol_codes() {
-    let images = ["大巡", "导战", "补给"].map(|label| {
-        let image = image::open(format!("TemplateData/{label}0.png")).unwrap();
-        to_character_image(&gray_wrapper(&image))
-    });
-    let result = recognize_enemy::recognize_enemy(&images);
-    let codes: Vec<_> = result.iter().map(|kind| kind.as_english()).collect();
-    assert_eq!(codes, ["BG", "BBG", "AP"]);
 }
 
 #[test]

@@ -12,14 +12,13 @@ use std::borrow::Cow;
 mod _native {
     use super::*;
     use ::autowsgr_native::recognition::{
-        WrappedPixels, image::BGRImage, recognize_enemy::character_image::CharacterImage,
+        WrappedPixels,
+        glyph_matcher::{
+            self, Matcher,
+            character_image::{CharacterImage, MatchMethod},
+        },
+        image::BGRImage,
     };
-
-    #[pymodule_init]
-    fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
-        m.add_class::<vessel_type::VesselType>()?;
-        Ok(())
-    }
 
     #[pyfunction]
     fn locate(img: PyReadonlyArray3<u8>) -> PyResult<Vec<[i32; 2]>> {
@@ -46,17 +45,52 @@ mod _native {
         Ok(::autowsgr_native::recognition::locator::locate(&bgr))
     }
 
-    #[pyfunction]
-    fn recognize_enemy(images: Vec<PyReadonlyArray2<u8>>) -> PyResult<String> {
+    #[pyclass(frozen, module = "autowsgr_native.recognition")]
+    struct GlyphMatcher(Matcher);
+
+    #[pymethods]
+    impl GlyphMatcher {
+        #[new]
+        #[pyo3(signature = (templates, *, regions=None))]
+        fn new(
+            templates: Vec<PyReadonlyArray2<u8>>,
+            regions: Option<Vec<Vec<String>>>,
+        ) -> PyResult<Self> {
+            let templates = glyphs(&templates)?;
+            let regions = regions.map(parse_regions).transpose()?;
+            Matcher::new(templates, regions)
+                .map(Self)
+                .map_err(PyValueError::new_err)
+        }
+
+        fn match_indices(&self, images: Vec<PyReadonlyArray2<u8>>) -> PyResult<Vec<Option<usize>>> {
+            Ok(self.0.match_indices(&glyphs(&images)?))
+        }
+    }
+
+    fn parse_regions(rows: Vec<Vec<String>>) -> PyResult<Vec<Vec<MatchMethod>>> {
+        fn parse(name: String) -> PyResult<MatchMethod> {
+            match name.as_str() {
+                "full" => Ok(MatchMethod::All),
+                "left" => Ok(MatchMethod::First),
+                "right" => Ok(MatchMethod::Last),
+                _ => Err(PyValueError::new_err(format!("invalid region: {name}"))),
+            }
+        }
+
+        rows.into_iter()
+            .map(|row| row.into_iter().map(parse).collect())
+            .collect()
+    }
+
+    fn glyphs(images: &[PyReadonlyArray2<u8>]) -> PyResult<Vec<CharacterImage>> {
         let mut char_images: Vec<CharacterImage> = Vec::with_capacity(images.len());
-        for img in &images {
+        for img in images {
             let shape = img.shape();
             let (height, width) = (shape[0], shape[1]);
-            if height != ::autowsgr_native::recognition::recognize_enemy::HEIGHT
-                || width != ::autowsgr_native::recognition::recognize_enemy::WIDTH
-            {
+            if height != glyph_matcher::HEIGHT || width != glyph_matcher::WIDTH {
                 return Err(PyValueError::new_err(format!(
-                    "expected grayscale image with shape (H, W), got shape {:?}",
+                    "expected grayscale image with shape (16, 32), got shape {:?}",
                     shape
                 )));
             }
@@ -73,12 +107,7 @@ mod _native {
             };
             char_images.push(CharacterImage::from_wrapped_pixels(wrapped));
         }
-        let result = ::autowsgr_native::recognition::recognize_enemy::recognize_enemy(&char_images);
-        Ok(result
-            .iter()
-            .map(|vessel_type| vessel_type.as_english())
-            .collect::<Vec<_>>()
-            .join(" "))
+        Ok(char_images)
     }
 
     #[pyfunction]

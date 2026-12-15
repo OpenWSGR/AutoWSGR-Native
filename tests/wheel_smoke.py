@@ -4,31 +4,38 @@ from importlib.util import find_spec
 
 import numpy as np
 
-from autowsgr_native.recognition import locate, recognize_enemy, recognize_map
-from autowsgr_native.vessel_type import VesselType
+from autowsgr_native.recognition import GlyphMatcher, locate, recognize_map
 
 
 assert find_spec("cv2") is None
+assert find_spec("autowsgr_native.vessel_type") is None
 image = np.zeros((40, 100, 3), dtype=np.uint8)
 image[8:25, 10:75] = [162, 98, 18]
 assert locate(image) == [[8, 25]]
-assert recognize_enemy([np.zeros((16, 32), dtype=np.uint8)]) == "NO"
 
-# The 0.3 API is also used by external fleet exporters.
-codes = "CV AV CVL BB BC BBV BBG BG CA CL CAV CLT KP CG DD ASDG AADG BM SS SC SSG AP Elite Fortress Port Airfield NotDef NO"
-assert {name for name in dir(VesselType) if name.isupper()} == {
-    code for code in codes.split() if code.isupper()
-}
-for code in codes.split():
-    member = getattr(VesselType, code)
-    assert member.as_english() == code
-    assert VesselType.from_english(code) == member
-    assert getattr(VesselType, member.as_chinese()) == member
-
-assert VesselType.BG.as_chinese() == "大巡"
-assert VesselType.BBG.as_chinese() == "导战"
-assert VesselType.from_english("AABG") == VesselType.防战
-assert VesselType.NotDef.as_chinese() == "调谐"
+# Simulate cropped, non-contiguous input. The matcher owns preprocessed templates.
+rng = np.random.default_rng(312)
+a, b = rng.integers(0, 255, (2, 16, 64), dtype=np.uint8)[:, :, ::2]
+samples = [a.copy(), b.copy()]
+matcher = GlyphMatcher(samples, regions=[["full", "left"], ["right", "full"]])
+samples[0].fill(0)
+assert matcher.match_indices([b, np.zeros_like(a), a]) == [1, None, 0]
+assert matcher.match_indices([]) == []
+assert GlyphMatcher([a, a]).match_indices([a]) == [0]
+for bad_call in (
+    lambda: GlyphMatcher([]),
+    lambda: GlyphMatcher([np.zeros_like(a)]),
+    lambda: GlyphMatcher([a], regions=[]),
+    lambda: GlyphMatcher([a], regions=[["invalid"]]),
+    lambda: GlyphMatcher([a.T]),
+    lambda: matcher.match_indices([a.T]),
+):
+    try:
+        bad_call()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid glyph input was accepted")
 
 crop = np.zeros((540, 40, 3), dtype=np.uint8)
 assert recognize_map(crop) == "\x00"
