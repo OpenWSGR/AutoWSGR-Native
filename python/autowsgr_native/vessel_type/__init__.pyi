@@ -1,9 +1,4 @@
-# Page-Last-Modified: 2026-09-28T16:42:48Z
-# Generator-Signature: fnv1a64:bdf9a4e1d76d2bc9
-""":mod:`autowsgr_native.vessel_type` 的类型存根。
-
-由 vessel_type/build.rs 生成，请勿手改。
-"""
+"""舰种的中英文属性。英文属性保留 0.3 接口，中文属性也可用于查询参考条目。"""
 
 from typing import ClassVar
 
@@ -17,6 +12,35 @@ class VesselType:
     :meth:`as_chinese` / :meth:`as_english` / :meth:`as_full_name` 获取其
     名称，使用 :meth:`from_chinese` / :meth:`from_english` 将名称解析回变体。
     """
+
+    CV: ClassVar[VesselType]
+    AV: ClassVar[VesselType]
+    CVL: ClassVar[VesselType]
+    BB: ClassVar[VesselType]
+    BC: ClassVar[VesselType]
+    BBV: ClassVar[VesselType]
+    BBG: ClassVar[VesselType]
+    BG: ClassVar[VesselType]
+    CA: ClassVar[VesselType]
+    CL: ClassVar[VesselType]
+    CAV: ClassVar[VesselType]
+    CLT: ClassVar[VesselType]
+    KP: ClassVar[VesselType]
+    CG: ClassVar[VesselType]
+    DD: ClassVar[VesselType]
+    ASDG: ClassVar[VesselType]
+    AADG: ClassVar[VesselType]
+    BM: ClassVar[VesselType]
+    SS: ClassVar[VesselType]
+    SC: ClassVar[VesselType]
+    SSG: ClassVar[VesselType]
+    AP: ClassVar[VesselType]
+    Elite: ClassVar[VesselType]
+    Fortress: ClassVar[VesselType]
+    Port: ClassVar[VesselType]
+    Airfield: ClassVar[VesselType]
+    NotDef: ClassVar[VesselType]
+    NO: ClassVar[VesselType]
 
     航母: ClassVar[VesselType]
     """航空母舰 / CV"""
@@ -33,9 +57,9 @@ class VesselType:
     导战: ClassVar[VesselType]
     """反舰导弹战列舰 / BBG"""
     防战: ClassVar[VesselType]
-    """防空导弹战列舰 / BG"""
+    """防空导弹战列舰 / AABG"""
     大巡: ClassVar[VesselType]
-    """导弹大型巡洋舰 / CBG"""
+    """导弹大型巡洋舰 / BG"""
     重巡: ClassVar[VesselType]
     """重巡洋舰 / CA"""
     轻巡: ClassVar[VesselType]
@@ -74,7 +98,7 @@ class VesselType:
     机场: ClassVar[VesselType]
     """空军基地 / Airfield"""
     调谐: ClassVar[VesselType]
-    """调谐舰 / ?"""
+    """调谐舰 / NotDef"""
 
     无: ClassVar[VesselType]
     """无 / NO"""

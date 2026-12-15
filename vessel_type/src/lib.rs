@@ -1,14 +1,7 @@
-//! 舰种（及港口设施）类型枚举。
-//!
-//! 枚举定义由 `vessel_type/build.rs` 从 zjsnrwiki 生成（见 [`generated`]），
-//! 变体名为中文简称（wiki 二字简称）。每个变体携带中文全称（[`VesselType::as_full_name`]）、
-//! 中文简称（[`VesselType::as_chinese`]）与英文代号（[`VesselType::as_english`]），
-//! 英文代号在生成时归一化为 ASCII（保留大小写及 `?` 哨兵），并可双向解析。
-//! 开启 `pyo3` feature 时作为 Python 类暴露。
+//! 舰种和设施使用稳定的协议代号。Wiki 缩写只用于核对参考数据。
+mod catalog;
 
-mod generated;
-
-pub use generated::VesselType;
+pub use catalog::VesselType;
 use strum::EnumProperty;
 
 impl VesselType {
@@ -18,6 +11,11 @@ impl VesselType {
 
     pub fn as_english(&self) -> &'static str {
         self.get_str("English").unwrap()
+    }
+
+    /// 不参与识别结果序列化或协议解析。
+    pub fn wiki_code(&self) -> &'static str {
+        self.get_str("Wiki").unwrap_or_else(|| self.as_english())
     }
 
     pub fn as_full_name(&self) -> &'static str {
@@ -37,7 +35,67 @@ impl VesselType {
 
 #[cfg(feature = "pyo3")]
 #[pyo3::pymethods]
+#[allow(non_upper_case_globals)] // 保留 Airfield、NotDef 等既有 Python 属性名。
 impl VesselType {
+    // 0.3 公开属性的固定集合。部分调用方依赖大写属性发现可选舰种，
+    // 因此新收录的参考条目不会自动成为英文类属性。
+    #[classattr]
+    const CV: Self = Self::航母;
+    #[classattr]
+    const AV: Self = Self::装母;
+    #[classattr]
+    const CVL: Self = Self::轻母;
+    #[classattr]
+    const BB: Self = Self::战列;
+    #[classattr]
+    const BC: Self = Self::战巡;
+    #[classattr]
+    const BBV: Self = Self::航战;
+    #[classattr]
+    const BBG: Self = Self::导战;
+    #[classattr]
+    const BG: Self = Self::大巡;
+    #[classattr]
+    const CA: Self = Self::重巡;
+    #[classattr]
+    const CL: Self = Self::轻巡;
+    #[classattr]
+    const CAV: Self = Self::航巡;
+    #[classattr]
+    const CLT: Self = Self::雷巡;
+    #[classattr]
+    const KP: Self = Self::导巡;
+    #[classattr]
+    const CG: Self = Self::防巡;
+    #[classattr]
+    const DD: Self = Self::驱逐;
+    #[classattr]
+    const ASDG: Self = Self::导驱;
+    #[classattr]
+    const AADG: Self = Self::防驱;
+    #[classattr]
+    const BM: Self = Self::重炮;
+    #[classattr]
+    const SS: Self = Self::潜艇;
+    #[classattr]
+    const SC: Self = Self::炮潜;
+    #[classattr]
+    const SSG: Self = Self::导潜;
+    #[classattr]
+    const AP: Self = Self::补给;
+    #[classattr]
+    const Elite: Self = Self::旗舰;
+    #[classattr]
+    const Fortress: Self = Self::要塞;
+    #[classattr]
+    const Port: Self = Self::港口;
+    #[classattr]
+    const Airfield: Self = Self::机场;
+    #[classattr]
+    const NotDef: Self = Self::调谐;
+    #[classattr]
+    const NO: Self = Self::无;
+
     #[pyo3(name = "as_chinese")]
     fn py_as_chinese(&self) -> &'static str {
         self.as_chinese()
@@ -80,6 +138,20 @@ mod tests {
             assert!(i.as_english().is_ascii());
             assert_eq!(VesselType::from_chinese(i.as_chinese()), Some(i));
             assert_eq!(VesselType::from_english(i.as_english()), Some(i));
+        }
+    }
+
+    #[test]
+    fn protocol_codes_are_independent_of_wiki() {
+        for (kind, code, wiki) in [
+            (VesselType::大巡, "BG", "CBG"),
+            (VesselType::导战, "BBG", "BBG"),
+            (VesselType::防战, "AABG", "BG"),
+            (VesselType::调谐, "NotDef", "?"),
+        ] {
+            assert_eq!(kind.as_english(), code);
+            assert_eq!(kind.wiki_code(), wiki);
+            assert_eq!(VesselType::from_english(code), Some(kind));
         }
     }
 

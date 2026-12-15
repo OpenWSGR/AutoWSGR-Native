@@ -23,38 +23,29 @@
 - `python_bindings/`：共享的 pyo3 绑定，将核心库编译为单一原生扩展 `autowsgr_native._native`。
 - `python/autowsgr_native/`：Python 包，根包不导出任何内容，各功能以子包形式对外提供。
 - `build.rs` + `TemplateData/`：编译期把 `TemplateData/` 下的舰种字模 PNG 打包为 `templates.bin`，供 `recognize_enemy` 运行时加载。
-- `vessel_type/build.rs`：编译期从 wiki 同步舰种枚举（见「代码生成」一节）。
+- `vessel_type/src/catalog.rs`：经过审核的舰种表。构建只读取本地表和模板。
 
-## 代码生成（VesselType）
+## 舰种契约与 Wiki 核对
 
-`vessel_type` 的枚举定义（`vessel_type/src/generated.rs`）与 Python 类型存根
-（`python/autowsgr_native/vessel_type/__init__.pyi`）由
-`vessel_type/build.rs` 在编译期从 [zjsnrwiki「舰船类型」](https://www.zjsnrwiki.com/wiki/舰船类型)
-同步，生成物提交进仓库：
+`recognize_enemy`、`as_english()` 和 `from_english()` 使用固定的识别代号。
+例如 `VesselType.BG == VesselType.大巡`，`BBG` 表示导战，`AP` 表示补给，
+`NotDef` 表示调谐。0.3 已公开的英文属性都保留。防战可用中文属性和
+`from_english("AABG")` 查询，目前没有对应的识别模板，不扩展旧版英文属性集合。
+可供用户配置的舰种、旧别名和规则由 AutoWSGR 决定。
 
-- **编译时自动检查**：build.rs 先轻量查询页面 revision 时间戳（api.php 动态响应不带
-  HTTP 缓存头，故用 MediaWiki 时间戳作等价条件）。页面时间戳和生成器源码签名都与
-  Rust/Python 两份生成物一致才跳过；页面或规则变化都会重新生成，并打印
-  `cargo:warning` 提示 review 后提交。源码签名涵盖 `build.rs` 和 `build_support.rs`，
-  因此 wiki 未修改时，归一化规则变更也能生效。
-- **离线友好**：无法联网时打印 `cargo:warning` 并沿用仓库现有生成物，构建不受影响。
-- **纯字符串枚举**：变体名 = wiki 二字中文简称（如 `VesselType.航母`），`FullName` /
-  `English` 为 strum 属性，经 `as_full_name()` / `as_english()` 获取；`templates.bin`
-  亦按中文名序列化。wiki 新增舰种会自动进枚举，无需登记；不要依赖变体的整数判别值
-  （pyo3 暴露的 `int()` 仅供调试，不保证稳定）。
-- **缩写归一化**：生成前逐字符将明确支持的西里尔/希腊同形字母及全角 ASCII
-  转成 ASCII，保留大小写和 `?`（例如 `КР` → `KP`，`Еlitе` → `Elite`）。
-  这是受限字符映射，不是音译；未知字符、非法代号或归一化重名会拒绝更新，
-  打印警告并保留原生成物。不会针对某个舰种单独改写缩写。
+[Wiki 页面](https://www.zjsnrwiki.com/wiki/舰船类型)仅用作参考，缩写可与协议代号不同。
+需要核对时，在仓库根目录下载 MediaWiki 的 parse JSON，显式运行只读比较工具：
 
-环境变量：
+```sh
+curl -fsSLG https://www.zjsnrwiki.com/api.php --data-urlencode 'page=舰船类型' \
+  -d 'action=parse&prop=wikitext&format=json&formatversion=2' -o /tmp/vessels.json
+cargo run --locked -p vessel_type --example compare_wiki -- /tmp/vessels.json
+```
 
-- `VESSEL_TYPE_OFFLINE`（任意值）：跳过 wiki 检查（CI / 确定性构建）。
-- `VESSEL_TYPE_INPUT=<file>`：从本地 JSON（MediaWiki API 响应）生成，不联网（离线重生成/调试）。
-
-已知取舍：cargo 官方建议 build script 只写 `OUT_DIR`，本 build.rs 会重写仓库内生成物
-（换取「编译时自动跟随 wiki」）。缓解：仅在内容变化时写盘（mtime 收敛，不会无限重编），
-生成物提交进仓库，离线机器的构建结果与提交内容一致。
+也可使用已保存的同格式 JSON。比较工具报告新增、缺失、全称和参考缩写变化。
+不再读取 `VESSEL_TYPE_INPUT` 或 `VESSEL_TYPE_OFFLINE`。若需采纳差异，手动审核
+`catalog.rs` 和 Python 类型存根，保持已有代号的语义不变。识别新舰种还需提供
+模板及回归样本，并验证主仓能正确解释结果。
 
 ## 构建
 
@@ -73,10 +64,11 @@ maturin build --release
 核心库（不依赖 pyo3）可用 `cargo test` 直接运行：
 
 ```sh
-cargo test --no-default-features
+cargo test --locked --all-targets -p autowsgr_native -p vessel_type
 ```
 
-（`--no-default-features` 跳过 pyo3 扩展特性，对应 `.cargo/config.toml` 中的 `test-quick` 别名。）
+CI 还会把 Linux wheel 安装到固定版本的主仓测试环境。升级主仓基准时，
+修改 CI 中的提交 SHA 并复核舰种、舰队规则和节点测试。发版前另用最新主仓全量复验。
 
 ## 发行范围
 
