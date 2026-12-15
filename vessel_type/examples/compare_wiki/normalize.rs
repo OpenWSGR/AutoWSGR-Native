@@ -1,5 +1,3 @@
-//! Pure generation rules shared by the build script and its offline tests.
-
 use std::collections::HashMap;
 
 /// Normalize explicitly supported Latin lookalikes, without transliterating words.
@@ -81,46 +79,6 @@ pub fn normalize_unique<'a>(
     Ok(output)
 }
 
-/// Stable source fingerprint for cache invalidation; not a security checksum.
-///
-/// `\r\n` is normalized to `\n` first: `include_bytes!` captures raw disk bytes,
-/// and with `core.autocrlf=true` on Windows a fresh checkout materializes the
-/// sources as CRLF while the committed generators were hashed as LF — without
-/// normalization the signature would flip between platforms and spuriously
-/// invalidate committed generated files.
-pub fn source_signature(sources: &[&[u8]]) -> String {
-    let mut hash = 0xcbf29ce484222325u64;
-    for source in sources {
-        let normalized: Vec<u8> = source
-            .iter()
-            .copied()
-            .filter(|&b| b != b'\r')
-            .collect();
-        for byte in (normalized.len() as u64)
-            .to_le_bytes()
-            .iter()
-            .chain(normalized.iter())
-        {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-    }
-    format!("fnv1a64:{hash:016x}")
-}
-
-/// A matching wiki revision alone is insufficient after generation rules change.
-pub fn generated_matches(
-    generated: &str,
-    comment_prefix: &str,
-    timestamp: &str,
-    signature: &str,
-) -> bool {
-    let timestamp_line = format!("{comment_prefix} Page-Last-Modified: {timestamp}");
-    let signature_line = format!("{comment_prefix} Generator-Signature: {signature}");
-    generated.lines().any(|line| line == timestamp_line)
-        && generated.lines().any(|line| line == signature_line)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,47 +122,6 @@ mod tests {
         assert_eq!(
             normalize_unique(["Еlitе", "ΚΡ", "?"]).unwrap(),
             ["Elite", "KP", "?"]
-        );
-    }
-
-    #[test]
-    fn signature_is_line_ending_insensitive() {
-        assert_eq!(
-            source_signature(&[b"fn a() {\r\n    0\r\n}\r\n"]),
-            source_signature(&[b"fn a() {\n    0\n}\n"])
-        );
-    }
-
-    #[test]
-    fn unchanged_page_is_invalidated_by_changed_generator_rules() {
-        let previous = source_signature(&[b"build v1", b"rules v1"]);
-        let changed_rules = source_signature(&[b"build v1", b"rules v2"]);
-        let changed_build = source_signature(&[b"build v2", b"rules v1"]);
-        let generated =
-            format!("// Page-Last-Modified: same-page\n// Generator-Signature: {previous}\n");
-        assert!(generated_matches(&generated, "//", "same-page", &previous));
-        assert!(!generated_matches(
-            &generated,
-            "//",
-            "same-page",
-            &changed_rules
-        ));
-        assert!(!generated_matches(
-            &generated,
-            "//",
-            "same-page",
-            &changed_build
-        ));
-        assert!(!generated_matches(&generated, "//", "new-page", &previous));
-        assert!(!generated_matches(
-            "// Page-Last-Modified: same-page\n",
-            "//",
-            "same-page",
-            &previous
-        ));
-        assert_ne!(
-            source_signature(&[b"ab", b"c"]),
-            source_signature(&[b"a", b"bc"])
         );
     }
 }

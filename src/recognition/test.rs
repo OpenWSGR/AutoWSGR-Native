@@ -109,3 +109,14 @@ fn test_recognize_enemy() {
         println!("{} {} - {n}", r.as_chinese(), r.as_english());
     }
 }
+
+#[test]
+fn enemy_templates_preserve_protocol_codes() {
+    let images = ["大巡", "导战", "补给"].map(|label| {
+        let image = image::open(format!("TemplateData/{label}0.png")).unwrap();
+        to_character_image(&gray_wrapper(&image))
+    });
+    let result = recognize_enemy::recognize_enemy(&images);
+    let codes: Vec<_> = result.iter().map(|kind| kind.as_english()).collect();
+    assert_eq!(codes, ["BG", "BBG", "AP"]);
+}

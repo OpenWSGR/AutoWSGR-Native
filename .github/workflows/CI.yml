@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  VESSEL_TYPE_OFFLINE: "1"
-
 jobs:
   wheels:
     strategy:
@@ -39,7 +36,6 @@ jobs:
           args: --release --locked --out dist
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
-          docker-options: -e VESSEL_TYPE_OFFLINE=1
       - name: Exercise the installed abi3 wheel without OpenCV
         shell: bash
         run: uv run --no-project --isolated --python 3.12 --with dist/*.whl python tests/wheel_smoke.py
@@ -48,13 +44,28 @@ jobs:
           name: wheels-${{ matrix.runner }}-${{ matrix.target }}
           path: dist/*.whl
           if-no-files-found: error
+      - name: Check out the AutoWSGR consumer fixture
+        if: matrix.runner == 'ubuntu-latest'
+        uses: actions/checkout@v7
+        with:
+          repository: OpenWSGR/AutoWSGR
+          ref: 111ee81ac02265afaede297da88b0d460f324f8f
+          path: consumer
+          persist-credentials: false
+      - name: Test the candidate wheel against AutoWSGR
+        if: matrix.runner == 'ubuntu-latest'
+        working-directory: consumer
+        run: |
+          uv sync --frozen --extra dev --no-install-package autowsgr-native --no-install-package opencv-python
+          uv pip install --python .venv/bin/python --no-deps --reinstall ../dist/*.whl
+          uv run --no-sync python -m pytest -q --no-cov tests/unit/contracts tests/unit/server/test_fleet_schemas.py tests/unit/combat/test_rules.py tests/unit/combat/node_fusion tests/unit/ops/decisive/test_metadata.py
 
   sdist:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Test recognition and vessel types
-        run: cargo test --locked -p autowsgr_native -p vessel_type
+        run: cargo test --locked --all-targets -p autowsgr_native -p vessel_type
       - uses: PyO3/maturin-action@v1
         with:
           command: sdist
