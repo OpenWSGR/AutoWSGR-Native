@@ -5,47 +5,46 @@
 
 基于 [huan-yp](https://github.com/huan-yp) 的代码重写。
 
-## 功能
+## 图像接口
 
-对外以 Python 子包形式提供，均由同一原生扩展 `autowsgr_native._native` 承载：
+`autowsgr_native.recognition` 接收 NumPy 数组，公开三个接口。
 
-- `autowsgr_native.recognition`
-  - `locate`：在战果截图中定位舰名文字所在的行带。
-  - `recognize_enemy`：根据预先切分的字符图块识别敌方舰种。
-  - `recognize_map`：识别地图节点的字母（`A`–`J`）。没有有效连通块时返回 NUL（`\x00`）。
-- `autowsgr_native.vessel_type`
-  - `VesselType`：舰种枚举（变体名为中文简称，如 `VesselType.驱逐`），支持中文全称/简称与英文代号互转。
+| 接口 | 输入 | 输出 |
+| --- | --- | --- |
+| `locate` | BGR 截图 | 舰名行带的上下边界 |
+| `GlyphMatcher` | 灰度模板、可选的区域矩阵和待匹配图块 | 各图块命中的模板序号，未命中时为 `None` |
+| `recognize_map` | BGR 地图裁图 | 节点字母，无有效连通块时返回 NUL（`\x00`） |
+
+### 从 0.3 升级
+
+0.4 移除了 `autowsgr_native.vessel_type` 和 `recognize_enemy`。舰种、百科校验、
+游戏模板和业务代号由 [AutoWSGR](https://github.com/OpenWSGR/AutoWSGR/blob/main/docs/developer/vessel-types.md)
+维护。依赖业务结果的调用方使用主仓的 `ApiDll.recognize_enemy`。
+旧记录里的 `BG` 表示大巡，新版主仓使用 `CBG` 表示大巡，`BG` 表示防战。
+
+只需要匹配像素的调用方可以复用一个匹配器。模板与输入均为形状 `(16, 32)` 的
+`uint8` 灰度数组。构造时一次性预处理非空模板集合，模板不能是纯色。下面的例子
+不需要下载样本或安装 OpenCV。
+
+```python
+import numpy as np
+from autowsgr_native.recognition import GlyphMatcher
+
+a, b = np.random.default_rng(312).integers(0, 255, (2, 16, 32), dtype=np.uint8)
+matcher = GlyphMatcher([a, b])
+assert matcher.match_indices([b, np.zeros_like(a), a]) == [1, None, 0]
+```
+
+默认比较整图。传入 N×N 的 `regions` 矩阵可按候选组合切换比较区域。
+`regions[i][j]` 是当前最佳模板为 j 时，候选模板 i 的比较区域，可选 `full`、
+`left`、`right`。首个候选比较整图，距离相同时保留较早的序号。输出下标从 0 开始，
+仅在这组模板及其当前顺序下有效。
 
 ## 结构
 
-- `src/`：核心 Rust 库（`autowsgr_native`），识别功能以子模块组织（`image` / `locator` / `recognize_enemy` / `recognize_map`）。不依赖 pyo3，可独立 `cargo test`。
-- `vessel_type/`：独立的舰种枚举 crate（`vessel_type`），开启 `pyo3` feature 时作为 Python 类暴露。
-- `python_bindings/`：共享的 pyo3 绑定，将核心库编译为单一原生扩展 `autowsgr_native._native`。
-- `python/autowsgr_native/`：Python 包，根包不导出任何内容，各功能以子包形式对外提供。
-- `build.rs` + `TemplateData/`：编译期把 `TemplateData/` 下的舰种字模 PNG 打包为 `templates.bin`，供 `recognize_enemy` 运行时加载。
-- `vessel_type/src/catalog.rs`：经过审核的舰种表。构建只读取本地表和模板。
-
-## 舰种契约与 Wiki 核对
-
-`recognize_enemy`、`as_english()` 和 `from_english()` 使用固定的识别代号。
-例如 `VesselType.BG == VesselType.大巡`，`BBG` 表示导战，`AP` 表示补给，
-`NotDef` 表示调谐。0.3 已公开的英文属性都保留。防战可用中文属性和
-`from_english("AABG")` 查询，目前没有对应的识别模板，不扩展旧版英文属性集合。
-可供用户配置的舰种、旧别名和规则由 AutoWSGR 决定。
-
-[Wiki 页面](https://www.zjsnrwiki.com/wiki/舰船类型)仅用作参考，缩写可与协议代号不同。
-需要核对时，在仓库根目录下载 MediaWiki 的 parse JSON，显式运行只读比较工具：
-
-```sh
-curl -fsSLG https://www.zjsnrwiki.com/api.php --data-urlencode 'page=舰船类型' \
-  -d 'action=parse&prop=wikitext&format=json&formatversion=2' -o /tmp/vessels.json
-cargo run --locked -p vessel_type --example compare_wiki -- /tmp/vessels.json
-```
-
-也可使用已保存的同格式 JSON。比较工具报告新增、缺失、全称和参考缩写变化。
-不再读取 `VESSEL_TYPE_INPUT` 或 `VESSEL_TYPE_OFFLINE`。若需采纳差异，手动审核
-`catalog.rs` 和 Python 类型存根，保持已有代号的语义不变。识别新舰种还需提供
-模板及回归样本，并验证主仓能正确解释结果。
+- `src/recognition/` 实现定位、字符图块匹配和地图识别，不依赖 Python 或游戏模板。
+- `python_bindings/` 通过 PyO3 暴露数组接口，负责输入校验和非连续数组转换。
+- `python/autowsgr_native/` 提供公开的导入路径和 Python 类型声明。
 
 ## 构建
 
@@ -64,11 +63,12 @@ maturin build --release
 核心库（不依赖 pyo3）可用 `cargo test` 直接运行：
 
 ```sh
-cargo test --locked --all-targets -p autowsgr_native -p vessel_type
+cargo test --locked --all-targets -p autowsgr_native
 ```
 
-CI 还会把 Linux wheel 安装到固定版本的主仓测试环境。升级主仓基准时，
-修改 CI 中的提交 SHA 并复核舰种、舰队规则和节点测试。发版前另用最新主仓全量复验。
+CI 在四个平台用 NumPy 独立验证安装后的 wheel，并把 Linux wheel 安装到固定提交的
+AutoWSGR 环境中回放游戏样本。更新 CI 中的主仓提交时，复核测试路径，覆盖舰队、
+规则和节点。发版前还应在主仓全量测试候选 wheel。
 
 ## 发行范围
 

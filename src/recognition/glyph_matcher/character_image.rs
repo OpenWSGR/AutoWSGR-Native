@@ -2,19 +2,19 @@
 //!
 //! [`CharacterImage`] 将 16×32 灰度字模预处理为对比度增强后归一化的像素矩阵，
 //! 并提供基于归一化互相关（NCC）的 [`CharacterImage::calc_image_difference`]，
-//! 供 [`super`] 选择最匹配的舰种模板。
+//! 供 [`super`] 选择最匹配的字符模板。
 
 use crate::recognition::WrappedPixels;
 
-use super::{HEIGHT, WIDTH, templates::Template};
+use super::{HEIGHT, WIDTH};
 use std::cmp::Ordering;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-/// 模板匹配时只比较字符图像的哪一段列区间，用于对同字首/同字尾舰种消歧。
+/// 模板匹配时只比较字符图像的哪一段列区间，用于对相近字形消歧。
 pub enum MatchMethod {
-    /// 仅比较前半段（差异在首字，如“重巡/轻巡”）。
+    /// 仅比较前半段。
     First,
-    /// 仅比较后半段（差异在末字，如“战列/战巡”）。
+    /// 仅比较后半段。
     Last,
     /// 比较整段。
     All,
@@ -52,10 +52,10 @@ impl PartialOrd for MatchResult {
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
-/// 归一化后的字符图像，用于与舰种模板做 NCC 匹配。
+/// 归一化后的字符图像，用于与字符模板做 NCC 匹配。
 ///
 /// [`Const`](CharacterImage::Const) 表示整图灰度一致（无笔画的空白/纯色块），
-/// 无需匹配、直接判为 `NO`；[`Image`](CharacterImage::Image) 携带预处理后的像素与亮度。
+/// 无需匹配、返回空值；[`Image`](CharacterImage::Image) 携带预处理后的像素与亮度。
 pub enum CharacterImage {
     /// 灰度均匀的图像（min == max），视为无字符。
     Const,
@@ -130,17 +130,14 @@ impl CharacterImage {
     /// 先按亮度比预筛选（比值 ≥3 判 `Rejected`、亮度为 0 判 `Uncertain`），
     /// 再在 `method` 限定的列区间内对 9 个微位移（dx、dy ∈ {-1,0,1}）取最佳 NCC，
     /// 距离 = 1 − NCC（0 最相似）；任一位移分母为 0 时整体判 `Uncertain`。
-    pub fn calc_image_difference(&self, template: &Template, method: MatchMethod) -> MatchResult {
-        // calc_image_difference should only be called for Image variants; assert to catch logic errors
+    pub fn calc_image_difference(&self, template: &Self, method: MatchMethod) -> MatchResult {
         let (pixels_a, brightness_a) = match self {
             CharacterImage::Image { pixels, brightness } => (pixels, *brightness),
-            CharacterImage::Const => panic!("calc_image_difference called with Const image"),
+            CharacterImage::Const => return MatchResult::Uncertain,
         };
-        let (pixels_b, brightness_b) = match &template.image {
+        let (pixels_b, brightness_b) = match template {
             CharacterImage::Image { pixels, brightness } => (pixels, *brightness),
-            CharacterImage::Const => {
-                panic!("calc_image_difference called with Const template image")
-            }
+            CharacterImage::Const => return MatchResult::Uncertain,
         };
 
         if brightness_a == 0.0 || brightness_b == 0.0 {
