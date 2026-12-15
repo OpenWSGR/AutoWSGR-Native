@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: OpenWSGR/AutoWSGR
-          ref: 4953f4535094fd912f991b786e08ee45548c95a8
+          ref: 9ded8d618d7f6b7dc35f3f0b77a0bff8ed317598
           path: consumer
           persist-credentials: false
       - name: Test the candidate wheel against AutoWSGR
