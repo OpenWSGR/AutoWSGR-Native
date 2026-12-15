@@ -7,7 +7,7 @@ name = "autowsgr_native"
 dynamic = ["version"]
 description = "Native (Rust) backends for AutoWSGR: recognition, device control, and other functionality inconvenient to implement in the pure-Python main package"
 requires-python = ">=3.12"
-dependencies = ["numpy>=1.24.4", "opencv-python>=4.13.0.92"]
+dependencies = ["numpy>=1.24.4"]
 
 [tool.maturin]
 features = ["pyo3/extension-module"]
