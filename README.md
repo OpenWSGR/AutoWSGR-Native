@@ -77,3 +77,15 @@ cargo test --no-default-features
 ```
 
 （`--no-default-features` 跳过 pyo3 扩展特性，对应 `.cargo/config.toml` 中的 `test-quick` 别名。）
+
+## 发行范围
+
+运行时只依赖 NumPy。调用者可以自行选择图像解码库，本包不安装任何 OpenCV 发行包。
+
+从 0.4 开发线起，预编译 wheel 面向 Windows x64、macOS ARM64、Linux glibc x86_64 和
+ARM64。每个目标发布一个 `cp312-abi3` wheel，支持普通 CPython 3.12 起的兼容版本。
+不再单独构建自由线程解释器、32 位、musl 等目标。源码包仍提供，自行编译需要相应
+Rust 工具链及平台依赖。0.3 维护线沿用原平台范围。
+
+发版前需核对 Cargo 工作区版本，标签使用与 Python 发行包完全相同的版本号（不带 v）。
+只有标签运行才允许上传 PyPI。CI 会验证 4 个 wheel 和 1 个源码包的文件名。
