@@ -12,7 +12,7 @@
 - `autowsgr_native.recognition`
   - `locate`：在战果截图中定位舰名文字所在的行带。
   - `recognize_enemy`：根据预先切分的字符图块识别敌方舰种。
-  - `recognize_map`：识别地图节点的字母（`A`–`J`）。
+  - `recognize_map`：识别地图节点的字母（`A`–`J`）。没有有效连通块时返回 NUL（`\x00`）。
 - `autowsgr_native.vessel_type`
   - `VesselType`：舰种枚举（变体名为中文简称，如 `VesselType.驱逐`），支持中文全称/简称与英文代号互转。
 

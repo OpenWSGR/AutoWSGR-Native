@@ -120,3 +120,23 @@ fn enemy_templates_preserve_protocol_codes() {
     let codes: Vec<_> = result.iter().map(|kind| kind.as_english()).collect();
     assert_eq!(codes, ["BG", "BBG", "AP"]);
 }
+
+#[test]
+fn map_ignores_empty_crops_and_single_row_noise() {
+    let mut image = image::RgbImage::new(40, 80);
+    let read = |image: &image::RgbImage| {
+        let wrapped = bgr_wrapper(&DynamicImage::ImageRgb8(image.clone()));
+        recognize_map(&to_bgr_image(&wrapped))
+    };
+    assert_eq!(read(&image), '\0');
+    for x in 2..8 {
+        image.put_pixel(x, 5, image::Rgb([225; 3]));
+    }
+    assert_eq!(read(&image), '\0');
+    for y in 20..50 {
+        for x in 10..16 {
+            image.put_pixel(x, y, image::Rgb([225; 3]));
+        }
+    }
+    assert_eq!(read(&image), 'I');
+}

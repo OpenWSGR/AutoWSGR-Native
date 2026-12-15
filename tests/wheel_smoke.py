@@ -4,7 +4,7 @@ from importlib.util import find_spec
 
 import numpy as np
 
-from autowsgr_native.recognition import locate, recognize_enemy
+from autowsgr_native.recognition import locate, recognize_enemy, recognize_map
 from autowsgr_native.vessel_type import VesselType
 
 
@@ -29,3 +29,10 @@ assert VesselType.BG.as_chinese() == "大巡"
 assert VesselType.BBG.as_chinese() == "导战"
 assert VesselType.from_english("AABG") == VesselType.防战
 assert VesselType.NotDef.as_chinese() == "调谐"
+
+crop = np.zeros((540, 40, 3), dtype=np.uint8)
+assert recognize_map(crop) == "\x00"
+crop[5, 2:8] = 225
+assert recognize_map(crop) == "\x00"
+crop[20:50, 10:16] = 225
+assert recognize_map(crop) == "I"

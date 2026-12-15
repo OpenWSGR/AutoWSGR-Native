@@ -19,16 +19,6 @@ struct Block {
     right: usize,
     bottom: usize,
 }
-impl Ord for Block {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.top.cmp(&other.top)
-    }
-}
-impl PartialOrd for Block {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
 impl AddAssign for Block {
     fn add_assign(&mut self, other: Self) {
         self.left = self.left.min(other.left);
@@ -119,9 +109,17 @@ type CroppedImage = Vec<Vec<bool>>;
 pub fn recognize_map(image: &BGRImage) -> char {
     let mut blocked_image = BlockedImage::new(image.get_width(), image.get_height());
     blocked_image.init(image);
-    blocked_image.blocks.sort();
+    // 裁剪区间是左闭右开。单行噪点无法提供有效笔画，跳过它找下一个候选。
+    let Some(block) = blocked_image
+        .blocks
+        .iter()
+        .copied()
+        .filter(|block| block.bottom - block.top > 1 && block.right - block.left > 1)
+        .min_by_key(|block| block.top)
+    else {
+        return '\0';
+    };
     let mut cropped_img: CroppedImage = vec![];
-    let block = blocked_image.blocks[0];
     for y in block.top..block.bottom {
         cropped_img.push(vec![]);
         for x in block.left..block.right {
