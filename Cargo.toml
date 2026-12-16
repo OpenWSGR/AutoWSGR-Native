@@ -1,13 +1,32 @@
 [workspace]
 members = ["python_bindings"]
+
 [workspace.package]
 version = "0.4.0"
 edition = "2024"
+rust-version = "1.88.0"
+license = "MIT"
+repository = "https://github.com/OpenWSGR/AutoWSGR-Native"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
 
 [package]
 name = "autowsgr_native"
+description = "Image recognition kernels for AutoWSGR"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

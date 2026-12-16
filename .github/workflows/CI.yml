@@ -9,7 +9,29 @@ on:
 permissions:
   contents: read
 
+env:
+  UV_MANAGED_PYTHON: "1"
+
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Check Python, Rust formatting and metadata
+        run: |
+          rustup toolchain install --no-self-update
+          uv sync --locked --no-install-project
+          uv run --no-sync pre-commit run --all-files
+      - name: Check Rust code and documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          uv run --no-sync cargo clippy --workspace --all-targets --locked -- -D warnings
+          uv run --no-sync cargo doc --workspace --no-deps --locked
+
   wheels:
     strategy:
       fail-fast: false
@@ -26,19 +48,39 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Select the managed Python and locked build tools
+        id: tools
+        shell: bash
+        run: |
+          uv run --no-project --python "$(cat .python-version)" python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as path:
+              print(Path(sys.executable).parent, file=path)
+          rust = tomllib.loads(Path("rust-toolchain.toml").read_text())
+          packages = tomllib.loads(Path("uv.lock").read_text())["package"]
+          print("rust=" + rust["toolchain"]["channel"])
+          print("maturin=v" + next(p["version"] for p in packages if p["name"] == "maturin"))
+          PY
+      - name: Test the Rust workspace
+        run: cargo test --workspace --locked
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
+          rust-toolchain: ${{ steps.tools.outputs.rust }}
+          maturin-version: ${{ steps.tools.outputs.maturin }}
           args: --release --locked --out dist
           sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           manylinux: auto
       - name: Exercise the installed abi3 wheel without OpenCV
         shell: bash
-        run: uv run --no-project --isolated --python 3.12 --with dist/*.whl python tests/wheel_smoke.py
+        run: uv run --no-project --isolated --python "$(cat .python-version)" --with dist/*.whl python tests/wheel_smoke.py
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.runner }}-${{ matrix.target }}
@@ -58,6 +100,7 @@ jobs:
         run: |
           uv sync --frozen --extra dev --no-install-package autowsgr-native
           uv pip install --python .venv/bin/python --no-deps --reinstall ../dist/*.whl
+          uv pip check --python .venv/bin/python
           uv run --no-sync python -m pytest -q --no-cov \
             tests/unit/contracts tests/unit/server/test_fleet_schemas.py \
             tests/unit/combat/test_rules.py tests/unit/combat/node_fusion \
@@ -69,12 +112,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Test recognition kernels
-        run: cargo test --locked --all-targets -p autowsgr_native
-      - uses: PyO3/maturin-action@v1
         with:
-          command: sdist
-          args: --out dist
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Test the minimum supported Rust version
+        run: |
+          uv sync --locked --no-install-project
+          msrv=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '[.packages[].rust_version] | unique | select(length == 1) | .[0]')
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          # Cargo 1.88 needs the managed Python library directory for the PyO3 test binary.
+          libdir=$(uv run --no-sync python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
+          LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            uv run --no-sync cargo "+$msrv" test --workspace --locked
+      - name: Build and test the source distribution
+        run: |
+          uv run --no-sync maturin sdist --out dist
+          uv pip install --no-build-isolation --no-deps dist/*.tar.gz
+          uv run --no-sync python tests/wheel_smoke.py
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-sdist
@@ -86,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi_api_token
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [wheels, sdist]
+    needs: [quality, wheels, sdist]
     permissions:
       id-token: write
       contents: write
