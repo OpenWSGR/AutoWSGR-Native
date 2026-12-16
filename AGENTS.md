@@ -13,6 +13,10 @@ Rust 代码在 `src/`，PyO3 边界在 `python_bindings/`，公开接口和类�
   Ruff、ty 和 CI 对 wheel 文件名的校验。
 - 更新依赖时检查对应的 `Cargo.lock` 和 `uv.lock`，与清单修改一起提交。
   Python 扩展使用 maturin 构建。保持运行时依赖精简。
+- Renovate 默认人工合并，仅为常规 `minor`、`patch`、`pin`、`digest` 更新和定期锁文件
+  维护开启自动 squash 合入。主版本升级、Rust 工具链及 Rust 侧 `pyo3`、`numpy` 的
+  次版本和主版本升级需单独审核。
+  修改 CI 任务名或构建矩阵时，同步核对 `protect main` 规则集的必过检查名称。
 
 ## 提交前验证
 

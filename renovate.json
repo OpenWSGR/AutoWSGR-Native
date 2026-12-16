@@ -10,12 +10,17 @@
   "schedule": ["* 0-5 * * 1"],
   "rebaseWhen": "behind-base-branch",
   "automerge": false,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "platformAutomerge": true,
+  "internalChecksFilter": "strict",
   "pre-commit": {
     "enabled": true
   },
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": ["* 0-5 * * 1"]
+    "schedule": ["* 0-5 * * 1"],
+    "automerge": true
   },
   "packageRules": [
     {
@@ -31,11 +36,12 @@
       "enabled": false
     },
     {
-      "description": "Group routine updates in one weekly PR",
+      "description": "Automerge routine updates in one weekly PR after required checks",
       "matchPackageNames": ["*"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "all non-major dependencies",
-      "groupSlug": "all-non-major"
+      "groupSlug": "all-non-major",
+      "automerge": true
     },
     {
       "description": "Open major upgrades separately from routine updates",
@@ -43,14 +49,16 @@
       "matchUpdateTypes": ["major"],
       "groupName": "all major dependencies",
       "groupSlug": "all-major",
-      "schedule": ["at any time"]
+      "schedule": ["at any time"],
+      "automerge": false
     },
     {
       "description": "Review Rust compiler and lint changes separately from dependency updates",
       "matchManagers": ["rust-toolchain"],
       "groupName": "Rust toolchain",
       "groupSlug": "rust-toolchain",
-      "schedule": ["at any time"]
+      "schedule": ["at any time"],
+      "automerge": false
     },
     {
       "description": "Review compatible PyO3 and rust-numpy releases together across 0.x minor boundaries",
@@ -59,7 +67,8 @@
       "matchUpdateTypes": ["minor", "major"],
       "groupName": "PyO3 and rust-numpy",
       "groupSlug": "rust-python-bindings",
-      "schedule": ["at any time"]
+      "schedule": ["at any time"],
+      "automerge": false
     }
   ]
 }
