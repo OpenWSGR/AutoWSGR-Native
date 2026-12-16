@@ -1,7 +1,18 @@
-use numpy::{PyArrayMethods, PyReadonlyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
+use numpy::ndarray::Dimension;
+use numpy::{PyReadonlyArray, PyReadonlyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::borrow::Cow;
+
+// NumPy accepts both C and Fortran order as contiguous. The kernels index
+// row-major pixels, so only borrow a slice when ndarray confirms C order.
+fn row_major_pixels<'a, D: Dimension>(image: &'a PyReadonlyArray<'_, u8, D>) -> Cow<'a, [u8]> {
+    let view = image.as_array();
+    match view.to_slice() {
+        Some(slice) => Cow::Borrowed(slice),
+        None => Cow::Owned(view.iter().copied().collect()),
+    }
+}
 
 /// Private native (Rust) backend module for the `autowsgr_native` package.
 ///
@@ -30,11 +41,7 @@ mod _native {
             )));
         }
         let (height, width) = (shape[0], shape[1]);
-        let pixels = if let Ok(slice) = img.as_slice() {
-            Cow::Borrowed(slice)
-        } else {
-            Cow::Owned(img.to_owned_array().into_raw_vec_and_offset().0)
-        };
+        let pixels = row_major_pixels(&img);
         let wrapped = WrappedPixels {
             width,
             height,
@@ -94,11 +101,7 @@ mod _native {
                     shape
                 )));
             }
-            let pixels = if let Ok(slice) = img.as_slice() {
-                Cow::Borrowed(slice)
-            } else {
-                Cow::Owned(img.to_owned_array().into_raw_vec_and_offset().0)
-            };
+            let pixels = row_major_pixels(img);
             let wrapped = WrappedPixels {
                 width,
                 height,
@@ -120,11 +123,7 @@ mod _native {
             )));
         }
         let (height, width) = (shape[0], shape[1]);
-        let pixels = if let Ok(slice) = img.as_slice() {
-            Cow::Borrowed(slice)
-        } else {
-            Cow::Owned(img.to_owned_array().into_raw_vec_and_offset().0)
-        };
+        let pixels = row_major_pixels(&img);
         let wrapped = WrappedPixels {
             width,
             height,
