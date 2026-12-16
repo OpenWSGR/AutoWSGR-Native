@@ -26,5 +26,10 @@ __pycache__/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 .venv
+.worktrees/
+.ruff_cache/
+.pytest_cache/
+dist/
+.DS_Store
 *.code-workspace
 .vscode/

@@ -1,13 +1,22 @@
 [package]
 name = "python_bindings"
+description = "Python bindings for AutoWSGR image recognition"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
 
 [lib]
 name = "autowsgr_native"
 crate-type = ["cdylib"]
+# The public Rust library already owns this rustdoc output path.
+doc = false
 
 [dependencies]
-pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }
+pyo3 = { version = "0.30", features = ["abi3-py312"] }
 numpy = "0.30"
 autowsgr_native = { path = ".." }

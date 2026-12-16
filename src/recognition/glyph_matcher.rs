@@ -14,7 +14,7 @@ pub struct Matcher {
 }
 
 impl Matcher {
-    /// regions[i][j] 决定候选 i 与当前最佳模板 j 竞争时使用哪个区域。
+    /// `regions[i][j]` 决定候选 i 与当前最佳模板 j 竞争时使用哪个区域。
     pub fn new(
         templates: Vec<CharacterImage>,
         regions: Option<Vec<Vec<MatchMethod>>>,

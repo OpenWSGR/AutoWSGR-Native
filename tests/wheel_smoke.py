@@ -35,7 +35,8 @@ for bad_call in (
     lambda: GlyphMatcher([]),
     lambda: GlyphMatcher([np.zeros_like(a)]),
     lambda: GlyphMatcher([a], regions=[]),
-    lambda: GlyphMatcher([a], regions=[["invalid"]]),
+    # Exercise runtime validation of a region outside the declared literal set.
+    lambda: GlyphMatcher([a], regions=[["invalid"]]),  # ty: ignore[invalid-argument-type]
     lambda: GlyphMatcher([a.T]),
     lambda: matcher.match_indices([a.T]),
 ):

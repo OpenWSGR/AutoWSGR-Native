@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.0,<2.0"]
+requires = ["maturin>=1.9.4,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -9,9 +9,29 @@ description = "Native (Rust) backends for AutoWSGR: recognition, device control,
 requires-python = ">=3.12"
 dependencies = ["numpy>=1.24.4"]
 
+[dependency-groups]
+dev = ["maturin>=1.9.4,<2.0", "pre-commit>=4.2.0"]
+
 [tool.maturin]
-features = ["pyo3/extension-module"]
 python-source = "python"
 module-name = "autowsgr_native._native"
+# Source builds can use any compatible Rust compiler.
+exclude = ["rust-toolchain.toml"]
 # Default cargo manifest used by maturin when run from the repository root
 manifest-path = "python_bindings/Cargo.toml"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["autowsgr_native"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.rules]
+unused-type-ignore-comment = "error"

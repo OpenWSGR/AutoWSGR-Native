@@ -49,25 +49,33 @@ assert matcher.match_indices([b, np.zeros_like(a), a]) == [1, None, 0]
 - `python_bindings/` 通过 PyO3 暴露数组接口，负责输入校验和非连续数组转换。
 - `python/autowsgr_native/` 提供公开的导入路径和 Python 类型声明。
 
-## 构建
+## 本地开发
 
-本项目使用 [maturin](https://www.maturin.rs/) 构建 Python 扩展：
-
-```sh
-# 安装到当前环境（开发模式）
-maturin develop --release
-
-# 或构建 wheel
-maturin build --release
-```
-
-## 测试
-
-核心库（不依赖 pyo3）可用 `cargo test` 直接运行：
+准备 [rustup](https://rustup.rs/) 和 [uv](https://docs.astral.sh/uv/)，在仓库根目录执行以下命令。
+开发工具链由 `rust-toolchain.toml` 固定。Python 由 uv 按 `.python-version` 安装和管理。
 
 ```sh
-cargo test --locked --all-targets -p autowsgr_native
+rustup toolchain install
+uv venv --managed-python
+uv sync --managed-python --locked
+uv run --no-sync pre-commit install
 ```
+
+修改 Rust 代码后，用 `uv run --no-sync maturin develop --release --locked` 重新编译本地扩展。
+仅测试 Rust 核心时可直接运行 `cargo test --locked -p autowsgr_native`。
+以下命令检查整个工作区及安装后的 Python 包。
+
+```sh
+uv run --no-sync pre-commit run --all-files
+uv run --no-sync cargo clippy --workspace --all-targets --locked -- -D warnings
+uv run --no-sync cargo test --workspace --locked
+uv run --no-sync cargo doc --workspace --no-deps --locked
+uv run --no-sync maturin build --release --locked --out dist
+uv run --managed-python --no-project --isolated --with dist/*.whl python tests/wheel_smoke.py
+```
+
+最后一条命令使用 Bash 通配符，确保 `dist` 中只有本次构建的 wheel。
+在 PowerShell 中可将 `dist/*.whl` 换成实际文件路径。
 
 CI 在四个平台用 NumPy 独立验证安装后的 wheel，并把 Linux wheel 安装到固定提交的
 AutoWSGR 环境中回放游戏样本。更新 CI 中的主仓提交时，复核测试路径，覆盖舰队、
@@ -80,7 +88,8 @@ AutoWSGR 环境中回放游戏样本。更新 CI 中的主仓提交时，复核�
 从 0.4 开发线起，预编译 wheel 面向 Windows x64、macOS ARM64、Linux glibc x86_64 和
 ARM64。每个目标发布一个 `cp312-abi3` wheel，支持普通 CPython 3.12 起的兼容版本。
 不再单独构建自由线程解释器、32 位、musl 等目标。源码包仍提供，自行编译需要相应
-Rust 工具链及平台依赖。0.3 维护线沿用原平台范围。
+平台依赖、Rust 1.88.0 或更高版本，以及 `maturin>=1.9.4,<2.0`。
+安装预编译 wheel 无需 Rust 或 maturin。0.3 维护线沿用原平台范围。
 
 发版前需核对 Cargo 工作区版本，标签使用与 Python 发行包完全相同的版本号（不带 v）。
 只有标签运行才允许上传 PyPI。CI 会验证 4 个 wheel 和 1 个源码包的文件名。
