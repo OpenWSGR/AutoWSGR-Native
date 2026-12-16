@@ -1,14 +1,65 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
+    ":semanticCommitScope(deps)"
   ],
+  "timezone": "Asia/Shanghai",
+  "schedule": ["* 0-5 * * 1"],
+  "rebaseWhen": "behind-base-branch",
+  "automerge": false,
+  "pre-commit": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* 0-5 * * 1"]
+  },
   "packageRules": [
     {
-      "description": "防止 Renovate 升级 GitHub Actions 中的 Python 解释器版本",
-      "matchManagers": ["github-actions"],
+      "description": "Keep CI and .python-version aligned with the manually selected Python ABI",
+      "matchManagers": ["github-actions", "pyenv"],
       "matchDepNames": ["python"],
       "enabled": false
+    },
+    {
+      "description": "Change requires-python together with abi3, Ruff and ty targets",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    },
+    {
+      "description": "Group routine updates in one weekly PR",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "all non-major dependencies",
+      "groupSlug": "all-non-major"
+    },
+    {
+      "description": "Open major upgrades separately from routine updates",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "all major dependencies",
+      "groupSlug": "all-major",
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Review Rust compiler and lint changes separately from dependency updates",
+      "matchManagers": ["rust-toolchain"],
+      "groupName": "Rust toolchain",
+      "groupSlug": "rust-toolchain",
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Review compatible PyO3 and rust-numpy releases together across 0.x minor boundaries",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["pyo3", "numpy"],
+      "matchUpdateTypes": ["minor", "major"],
+      "groupName": "PyO3 and rust-numpy",
+      "groupSlug": "rust-python-bindings",
+      "schedule": ["at any time"]
     }
   ]
 }
