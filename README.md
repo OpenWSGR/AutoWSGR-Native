@@ -77,6 +77,14 @@ uv run --managed-python --no-project --isolated --with dist/*.whl python tests/w
 最后一条命令使用 Bash 通配符，确保 `dist` 中只有本次构建的 wheel。
 在 PowerShell 中可将 `dist/*.whl` 换成实际文件路径。
 
+在 Linux 上，如果 PyO3 测试程序找不到 `libpython`，可以只在运行工作区测试时加入
+当前 uv 环境的库目录。
+
+```sh
+libdir=$(uv run --no-sync python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
+LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" uv run --no-sync cargo test --workspace --locked
+```
+
 CI 在四个平台用 NumPy 独立验证安装后的 wheel，并把 Linux wheel 安装到固定提交的
 AutoWSGR 环境中回放游戏样本。更新 CI 中的主仓提交时，复核测试路径，覆盖舰队、
 规则和节点。发版前还应在主仓全量测试候选 wheel。

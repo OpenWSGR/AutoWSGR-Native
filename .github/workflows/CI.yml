@@ -58,17 +58,24 @@ jobs:
           uv run --no-project --python "$(cat .python-version)" python - <<'PY' >> "$GITHUB_OUTPUT"
           import os
           import sys
+          import sysconfig
           import tomllib
           from pathlib import Path
 
           with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as path:
               print(Path(sys.executable).parent, file=path)
+          # PyO3 test binaries must load the same libpython that they linked against.
+          if sys.platform == "linux":
+              paths = [sysconfig.get_config_var("LIBDIR"), os.getenv("LD_LIBRARY_PATH")]
+              print("library_path=" + os.pathsep.join(filter(None, paths)))
           rust = tomllib.loads(Path("rust-toolchain.toml").read_text())
           packages = tomllib.loads(Path("uv.lock").read_text())["package"]
           print("rust=" + rust["toolchain"]["channel"])
           print("maturin=v" + next(p["version"] for p in packages if p["name"] == "maturin"))
           PY
       - name: Test the Rust workspace
+        env:
+          LD_LIBRARY_PATH: ${{ steps.tools.outputs.library_path }}
         run: cargo test --workspace --locked
       - uses: PyO3/maturin-action@v1
         with:
