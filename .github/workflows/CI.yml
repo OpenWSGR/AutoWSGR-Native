@@ -105,6 +105,9 @@ jobs:
         if: matrix.runner == 'ubuntu-latest'
         working-directory: consumer
         run: |
+          # The fixture pins the last published version. Only adjust its local metadata.
+          version=$(basename ../dist/*.whl | cut -d- -f2)
+          uv add --frozen "autowsgr-native==$version"
           uv sync --frozen --extra dev --no-install-package autowsgr-native
           uv pip install --python .venv/bin/python --no-deps --reinstall ../dist/*.whl
           uv pip check --python .venv/bin/python
@@ -148,11 +151,11 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     environment: pypi_api_token
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'OpenWSGR/AutoWSGR-Native' && startsWith(github.ref, 'refs/tags/')
     needs: [quality, wheels, sdist]
     permissions:
       id-token: write
-      contents: write
+      contents: read
       attestations: write
     steps:
       - uses: actions/download-artifact@v8
@@ -166,9 +169,11 @@ jobs:
           files=(dist/*)
           test "${#files[@]}" -eq 5
           test -f "dist/autowsgr_native-${GITHUB_REF_NAME}.tar.gz"
-          for platform in win_amd64 macosx_*_arm64 manylinux*x86_64 manylinux*aarch64; do
-            test -f "dist/autowsgr_native-${GITHUB_REF_NAME}-cp312-abi3-"${platform}.whl
-          done
+          prefix="dist/autowsgr_native-${GITHUB_REF_NAME}-cp312-abi3"
+          test -f "$prefix"-win_amd64.whl
+          test -f "$prefix"-macosx_*_arm64.whl
+          test -f "$prefix"-manylinux*x86_64.whl
+          test -f "$prefix"-manylinux*aarch64.whl
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/*"
@@ -177,3 +182,46 @@ jobs:
         run: uv publish 'dist/*'
         env:
           UV_PUBLISH_TRUSTED_PUBLISHER: "true"
+
+  github-release:
+    name: GitHub Release
+    needs: release
+    runs-on: ubuntu-latest
+    concurrency: github-release-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create release notes for the published tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag no longer points to the published commit."
+            exit 1
+          fi
+
+          # Leave published notes and any manual draft untouched on retry.
+          draft=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .draft')
+          case "$draft" in
+            false) echo "Release $tag already exists."; exit 0 ;;
+            true) echo "::error::A draft release already exists for $tag."; exit 1 ;;
+          esac
+
+          # Stay on this release line even if a maintenance branch published more recently.
+          previous=$(git describe --tags --first-parent --abbrev=0 \
+            --match '[0-9]*' --exclude '*[a-zA-Z]*' HEAD^)
+          flags=()
+          if [[ "$tag" =~ (a|b|rc|\.dev)[0-9]+ ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" \
+            --generate-notes --notes-start-tag "$previous" "${flags[@]}" \
+            --notes "[PyPI · autowsgr-native $tag](https://pypi.org/project/autowsgr-native/$tag/#files)"
