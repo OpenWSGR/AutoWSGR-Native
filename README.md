@@ -86,8 +86,9 @@ LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" uv run --no-sync 
 ```
 
 CI 在四个平台用 NumPy 独立验证安装后的 wheel，并把 Linux wheel 安装到固定提交的
-AutoWSGR 环境中回放游戏样本。更新 CI 中的主仓提交时，复核测试路径，覆盖舰队、
-规则和节点。发版前还应在主仓全量测试候选 wheel。
+AutoWSGR 环境中回放游戏样本。联测只在临时检出的主仓中将 Native 依赖改为候选
+wheel 的确切版本，其他依赖沿用主仓锁文件。更新 CI 中的主仓提交时，复核测试路径，
+覆盖舰队、规则和节点。发版前还应在主仓全量测试候选 wheel。
 
 ## 发行范围
 
@@ -99,5 +100,16 @@ ARM64。每个目标发布一个 `cp312-abi3` wheel，支持普通 CPython 3.12 
 平台依赖、Rust 1.88.0 或更高版本，以及 `maturin>=1.9.4,<2.0`。
 安装预编译 wheel 无需 Rust 或 maturin。0.3 维护线沿用原平台范围。
 
-发版前需核对 Cargo 工作区版本，标签使用与 Python 发行包完全相同的版本号（不带 v）。
-只有标签运行才允许上传 PyPI。CI 会验证 4 个 wheel 和 1 个源码包的文件名。
+## 发布流程
+
+核对 Cargo 工作区版本和锁文件后，在已验证的提交上打标签。标签必须与 Python
+发行包的版本号完全一致，不带 `v` 前缀。合并 PR 本身不会发版。
+
+1. 推送标签后，[CI](.github/workflows/CI.yml) 运行质量检查和联测，校验 4 个 wheel
+   和 1 个源码包的文件名，并将这些文件发布到 [PyPI](https://pypi.org/project/autowsgr-native/)。
+2. PyPI 发布成功后，`GitHub Release` 任务为同一标签创建[发布页](https://github.com/OpenWSGR/AutoWSGR-Native/releases)，
+   链接该版本的 PyPI 文件，并从当前分支上一个正式版本开始自动生成更新说明。
+   测试版会标为预发布。
+
+如果只有 `GitHub Release` 失败，在原运行中重跑失败的任务即可。已发布的说明会保留。
+如有同名草稿，任务会停止，需由维护者检查草稿后再发布。
